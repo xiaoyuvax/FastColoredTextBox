@@ -1579,18 +1579,10 @@ namespace FastColoredTextBoxNS
                 Selection.BeginUpdate();
                 try
                 {
-                    Selection.BeginUpdate();
-                    try
-                    {
-                        Selection.SelectAll();
-                        InsertText(value);
-                        Selection.End = Selection.Start; // 收拢选区（GoHome 只移 Start，会留全选残留）
-                        DoCaretVisible();
-                    }
-                    finally
-                    {
-                        Selection.EndUpdate();
-                    }
+                    Selection.SelectAll();
+                    InsertText(value);
+                    Selection.End = Selection.Start; // 收拢选区（GoHome 只移 Start，会留全选残留）
+                    DoCaretVisible();
                 }
                 finally
                 {
@@ -5667,6 +5659,7 @@ namespace FastColoredTextBoxNS
             //dispose resources
             servicePen.Dispose();
             changedLineBrush.Dispose();
+            foldingHighlightBrush.Dispose();
             indentBrush.Dispose();
             currentLineBrush.Dispose();
             paddingBrush.Dispose();
@@ -5962,13 +5955,7 @@ namespace FastColoredTextBoxNS
         {
             if (line == null || i < 0 || i >= line.Count)
                 return false;
-            StyledChar c = line[i];
-            if (c.Styles == null)
-                return false;
-            for (int s = 0; s <= c.LastStyleIndex; s++)
-                if (c.Styles[s]?.Hidden == true)
-                    return true;
-            return false;
+            return line[i].Hidden;
         }
 
         /// <summary>
@@ -6026,10 +6013,14 @@ namespace FastColoredTextBoxNS
         {
             if (!MarkdownLinksEnabled)
                 return null;
+            // PointToPlace 按字符线性累加：没有链接的正文（绝大多数）不必先做这一步
+            var links = MarkdownLinks;
+            if (links.Count == 0)
+                return null;
             Place place = PointToPlace(point);
             if (place.iLine < 0 || place.iLine >= LinesCount)
                 return null;
-            foreach (var link in MarkdownLinks)
+            foreach (var link in links)
                 if (link.Line == place.iLine && place.iChar >= link.Start && place.iChar < link.Start + link.Length)
                     return link;
             return null;
@@ -6868,6 +6859,29 @@ namespace FastColoredTextBoxNS
             Invalidate();
         }
 
+        /// <summary>每行的绝对起始偏移（含行尾换行），按 <see cref="TextVersion"/> 缓存。
+        /// 坐标换算原来每次都从第 0 行累加，长文档上 Selection 每次读写都是 O(行数)。</summary>
+        private int[] lineStarts;
+        private int lineStartsVersion = -1;
+
+        private int[] LineStarts()
+        {
+            if (lineStarts != null && lineStartsVersion == TextVersion && lineStarts.Length == lines.Count + 1)
+                return lineStarts;
+
+            var starts = new int[lines.Count + 1];
+            int pos = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                starts[i] = pos;
+                pos += lines[i].Count + Environment.NewLine.Length;
+            }
+            starts[lines.Count] = pos;
+            lineStarts = starts;
+            lineStartsVersion = TextVersion;
+            return starts;
+        }
+
         /// <summary>
         /// Gets absolute text position from line and char position
         /// </summary>
@@ -6879,12 +6893,7 @@ namespace FastColoredTextBoxNS
                 point.iChar >= lines[point.iLine].Count + Environment.NewLine.Length)
                 return -1;
 
-            int result = 0;
-            for (int i = 0; i < point.iLine; i++)
-                result += lines[i].Count + Environment.NewLine.Length;
-            result += point.iChar;
-
-            return result;
+            return LineStarts()[point.iLine] + point.iChar;
         }
 
         /// <summary>
@@ -6894,23 +6903,23 @@ namespace FastColoredTextBoxNS
         {
             if (pos < 0)
                 return new Place(0, 0);
+            if (lines.Count == 0)
+                return new Place(0, 0);
 
-            for (int i = 0; i < lines.Count; i++)
+            var starts = LineStarts();
+            int lo = 0, hi = lines.Count - 1;
+            while (lo < hi)
             {
-                int lineLength = lines[i].Count + Environment.NewLine.Length;
-                if (pos < lines[i].Count)
-                    return new Place(pos, i);
-                if (pos < lineLength)
-                    return new Place(lines[i].Count, i);
-
-                pos -= lineLength;
+                int mid = (lo + hi + 1) >> 1;
+                if (starts[mid] <= pos) lo = mid; else hi = mid - 1;
             }
 
-            if (lines.Count > 0)
-                return new Place(lines[^1].Count, lines.Count - 1);
-            else
-                return new Place(0, 0);
-            //throw new ArgumentOutOfRangeException("Position out of range");
+            int rel = pos - starts[lo];
+            if (rel < lines[lo].Count)
+                return new Place(rel, lo);
+            if (rel < lines[lo].Count + Environment.NewLine.Length)
+                return new Place(lines[lo].Count, lo);
+            return new Place(lines[^1].Count, lines.Count - 1);
         }
 
         /// <summary>
@@ -6937,9 +6946,8 @@ namespace FastColoredTextBoxNS
             //must be replaced with:
             int i = LineInfos[place.iLine].GetWordWrapStringStartPosition(iWordWrapIndex);
             Line line = lines[place.iLine];
-            string text = line.Text;
             int x = 0;
-            if (text.Length > 0) for (; i < place.iChar && i < text.Length; i++) x += GetCharWidth(line, i);
+            if (line.Count > 0) for (; i < place.iChar && i < line.Count; i++) x += GetCharWidth(line, i);
 
             if (iWordWrapIndex > 0)
                 x += GetSpacesWidth(LineInfos[place.iLine].wordWrapIndent);

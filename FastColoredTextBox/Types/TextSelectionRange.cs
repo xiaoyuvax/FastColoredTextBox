@@ -995,9 +995,48 @@ namespace FastColoredTextBoxNS.Types
         /// </summary>
         public void ClearStyle(params Style[] styles)
         {
-            if (styles == null) return;
-            foreach (var style in styles)
-                ClearStyle(style);
+            if (styles == null || styles.Length == 0) return;
+            if (styles.Length == 1)
+            {
+                ClearStyle(styles[0]);
+                return;
+            }
+
+            // One pass for all styles: clearing them one by one walked the whole range once per style.
+            var set = new HashSet<Style>(styles);
+            int fromLine = Math.Min(End.iLine, Start.iLine);
+            int toLine = Math.Max(End.iLine, Start.iLine);
+            int fromChar = FromX;
+            int toChar = ToX;
+            if (fromLine < 0) return;
+            //
+            for (int y = fromLine; y <= toLine; y++)
+            {
+                int fromX = y == fromLine ? fromChar : 0;
+                int toX = y == toLine ? Math.Min(toChar - 1, tb[y].Count - 1) : tb[y].Count - 1;
+                for (int x = fromX; x <= toX; x++)
+                {
+                    StyledChar c = tb[y][x];
+                    if (c.Styles == null) continue;
+                    bool wasBlinking = c.Blinking;
+                    bool touched = false;
+                    for (int s = 0; s <= c.LastStyleIndex; s++)
+                    {
+                        if (c.Styles[s] != null && set.Contains(c.Styles[s]))
+                        {
+                            c.RemoveStyle(c.Styles[s]);
+                            touched = true;
+                            s--;   // RemoveStyle 前移了数组，当前槽位要重查
+                        }
+                    }
+                    if (!touched) continue;
+                    if (wasBlinking && !c.Blinking)
+                        tb.BlinkSet.TryRemove(c, out var unused);
+                    tb[y][x] = c;
+                }
+            }
+            //
+            tb.Invalidate();
         }
 
         /// <summary>

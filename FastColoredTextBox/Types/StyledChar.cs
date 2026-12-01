@@ -39,6 +39,11 @@ namespace FastColoredTextBoxNS.Types
         /// </value>
         public bool Blinking => _Blinking;
 
+        /// <summary>Cached from the added styles: Hidden is constant per style kind and the renderer asks per char per paint.</summary>
+        private bool _Hidden;
+
+        public bool Hidden => _Hidden;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="StyledChar"/> struct.
         /// </summary>
@@ -68,11 +73,16 @@ namespace FastColoredTextBoxNS.Types
             if (style is BlinkingStyle)
                 _Blinking = true;
 
+            if (style.Hidden)
+                _Hidden = true;
+
             // Already there? Adding it twice used to bump LastStyleIndex without filling the slot,
             // leaving a null in Styles - and the renderer stops at the first null, which silently
-            // hid every style added to that char afterwards.
-            if (Styles != null && Styles.Contains(style))
-                return style;
+            // hid every style added to that char afterwards. Only the used slots need checking.
+            if (Styles != null)
+                for (int i = 0; i <= LastStyleIndex; i++)
+                    if (ReferenceEquals(Styles[i], style))
+                        return style;
 
             ++LastStyleIndex;
 
@@ -139,6 +149,9 @@ namespace FastColoredTextBoxNS.Types
             }
 
             Styles[^1] = null;
+            _Hidden = false;
+            for (var i = 0; i <= LastStyleIndex; i++)
+                if (Styles[i]?.Hidden == true) { _Hidden = true; break; }
             if (!_ReadOnly || !_Blinking)
                 for (var i = 0; i < LastStyleIndex; i++)
                 {
@@ -163,6 +176,7 @@ namespace FastColoredTextBoxNS.Types
                 Array.Clear(Styles, 0, Styles.Length);
             _ReadOnly = false;
             _Blinking = false;
+            _Hidden = false;
             LastStyleIndex = -1;
         }
     }
