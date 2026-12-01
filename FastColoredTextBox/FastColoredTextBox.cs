@@ -5367,6 +5367,53 @@ namespace FastColoredTextBoxNS
             }
         }
 
+        // OnPaint 的 6 个 GDI 对象按颜色缓存（F-3720a17d）：它们每帧都用、颜色只在设置变更时变，
+        // 每帧 new + Dispose 是高频重绘下的分配热点。颜色变了才重建，控件 Dispose 时统一释放。
+        private Pen _paintServicePen;
+        private Color _paintServicePenColor;
+        private Brush _paintChangedLineBrush;
+        private Color _paintChangedLineBrushColor;
+        private Brush _paintFoldingHighlightBrush;
+        private Color _paintFoldingHighlightBrushColor;
+        private Brush _paintIndentBrush;
+        private Color _paintIndentBrushColor;
+        private Brush _paintPaddingBrush;
+        private Color _paintPaddingBrushColor;
+        private Brush _paintCurrentLineBrush;
+        private Color _paintCurrentLineBrushColor;
+
+        private static void CachePen(ref Pen pen, ref Color stamp, Color color)
+        {
+            if (pen != null && stamp == color) return;
+            pen?.Dispose();
+            pen = new Pen(color);
+            stamp = color;
+        }
+
+        private static void CacheBrush(ref Brush brush, ref Color stamp, Color color)
+        {
+            if (brush != null && stamp == color) return;
+            brush?.Dispose();
+            brush = new SolidBrush(color);
+            stamp = color;
+        }
+
+        private void DisposePaintGdi()
+        {
+            _paintServicePen?.Dispose();
+            _paintServicePen = null;
+            _paintChangedLineBrush?.Dispose();
+            _paintChangedLineBrush = null;
+            _paintFoldingHighlightBrush?.Dispose();
+            _paintFoldingHighlightBrush = null;
+            _paintIndentBrush?.Dispose();
+            _paintIndentBrush = null;
+            _paintPaddingBrush?.Dispose();
+            _paintPaddingBrush = null;
+            _paintCurrentLineBrush?.Dispose();
+            _paintCurrentLineBrush = null;
+        }
+
         /// <summary>
         /// Draw control
         /// </summary>
@@ -5386,13 +5433,19 @@ namespace FastColoredTextBoxNS
             if (TextRenderingHint != System.Drawing.Text.TextRenderingHint.SystemDefault)
                 e.Graphics.TextRenderingHint = TextRenderingHint;
             //
-            var servicePen = new Pen(ServiceLinesColor);
-            Brush changedLineBrush = new SolidBrush(ChangedLineColor);
-            Brush foldingHighlightBrush = new SolidBrush(FoldingHighlightColor);
-            Brush indentBrush = new SolidBrush(IndentBackColor);
-            Brush paddingBrush = new SolidBrush(PaddingBackColor);
-            Brush currentLineBrush =
-                new SolidBrush(Color.FromArgb(CurrentLineColor.A == 255 ? 50 : CurrentLineColor.A, CurrentLineColor));
+            CachePen(ref _paintServicePen, ref _paintServicePenColor, ServiceLinesColor);
+            CacheBrush(ref _paintChangedLineBrush, ref _paintChangedLineBrushColor, ChangedLineColor);
+            CacheBrush(ref _paintFoldingHighlightBrush, ref _paintFoldingHighlightBrushColor, FoldingHighlightColor);
+            CacheBrush(ref _paintIndentBrush, ref _paintIndentBrushColor, IndentBackColor);
+            CacheBrush(ref _paintPaddingBrush, ref _paintPaddingBrushColor, PaddingBackColor);
+            CacheBrush(ref _paintCurrentLineBrush, ref _paintCurrentLineBrushColor,
+                Color.FromArgb(CurrentLineColor.A == 255 ? 50 : CurrentLineColor.A, CurrentLineColor));
+            var servicePen = _paintServicePen;
+            var changedLineBrush = _paintChangedLineBrush;
+            var foldingHighlightBrush = _paintFoldingHighlightBrush;
+            var indentBrush = _paintIndentBrush;
+            var paddingBrush = _paintPaddingBrush;
+            var currentLineBrush = _paintCurrentLineBrush;
             //draw padding area
             var textAreaRect = TextAreaRect;
             //top
@@ -5655,14 +5708,6 @@ namespace FastColoredTextBoxNS
 
             if (middleClickScrollingActivated)
                 DrawMiddleClickScrolling(e.Graphics);
-
-            //dispose resources
-            servicePen.Dispose();
-            changedLineBrush.Dispose();
-            foldingHighlightBrush.Dispose();
-            indentBrush.Dispose();
-            currentLineBrush.Dispose();
-            paddingBrush.Dispose();
             //
 #if debug
             sw.Stop();
@@ -8079,6 +8124,7 @@ window.status = ""#print"";
 
                 ToolTip?.Dispose();
                 ResetMetricsContext();   // 测量 DC 是本控件的 GDI 资源，别漏
+                DisposePaintGdi();       // OnPaint 的颜色缓存笔刷
             }
         }
 

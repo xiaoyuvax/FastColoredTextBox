@@ -78,9 +78,12 @@ namespace FastColoredTextBoxNS.Types
 
             // Already there? Adding it twice used to bump LastStyleIndex without filling the slot,
             // leaving a null in Styles - and the renderer stops at the first null, which silently
-            // hid every style added to that char afterwards. Only the used slots need checking.
+            // hid every style added to that char afterwards. Only the used slots need checking;
+            // re-adding the newest style is the common case when ranges overlap, so check it first.
+            if (Styles != null && LastStyleIndex >= 0 && ReferenceEquals(Styles[LastStyleIndex], style))
+                return style;
             if (Styles != null)
-                for (int i = 0; i <= LastStyleIndex; i++)
+                for (int i = LastStyleIndex - 1; i >= 0; i--)
                     if (ReferenceEquals(Styles[i], style))
                         return style;
 

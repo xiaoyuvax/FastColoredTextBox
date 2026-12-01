@@ -109,6 +109,28 @@ namespace FastColoredTextBoxNS.Types
         public FontStyle FontStyle { get; set; }
         //public readonly Font Font;
         public StringFormat stringFormat;
+        // 每字符绘制都 new Font(基字体, FontStyle) 是分配热点（F-528a78c3）：按基字体+风格缓存一份，
+        // 基字体换了（缩放/主题改字号）才重建。
+        private Font _drawFont;
+        private Font _drawFontBase;
+
+        private Font DrawFont(Font baseFont)
+        {
+            if (_drawFont != null && ReferenceEquals(_drawFontBase, baseFont) && _drawFont.Style == FontStyle)
+                return _drawFont;
+            _drawFont?.Dispose();
+            _drawFontBase = baseFont;
+            _drawFont = new Font(baseFont, FontStyle);
+            return _drawFont;
+        }
+
+        public override void Dispose()
+        {
+            _drawFont?.Dispose();
+            _drawFont = null;
+            _drawFontBase = null;
+            base.Dispose();
+        }
 
         public TextStyle(Brush foreBrush, Brush backgroundBrush, FontStyle fontStyle)
         {
@@ -133,7 +155,7 @@ namespace FastColoredTextBoxNS.Types
                 gr.FillRectangle(BackgroundBrush, position.X - (int)(range.tb.CharWidth * 0.10), position.Y, GetSizeOfRange(range).Width + (int)(range.tb.CharWidth * 0.20), range.tb.CharHeight);
             }
             //draw chars
-            using var f = new Font(range.tb.Font, FontStyle);
+            var f = DrawFont(range.tb.Font);
             Line line = range.tb[range.Start.iLine];
 
             float y = position.Y + range.tb.LineInterval / 2;

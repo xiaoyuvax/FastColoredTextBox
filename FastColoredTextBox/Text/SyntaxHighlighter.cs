@@ -1715,7 +1715,9 @@ namespace FastColoredTextBoxNS.Text
             int fromLine = Math.Max(0, range.Start.iLine);
             int toLine = Math.Min(range.End.iLine, tb.LinesCount - 1);
 
-            foreach (var link in MarkdownLinkScanner.Collect(tb.Text))
+            // 链接集合按 TextVersion 缓存在控件上（FastColoredTextBox.MarkdownLinks）：每次高亮都全文
+            // 重新 Collect 会在长正文上反复扫描同一份文本（F-1bac0446）。
+            foreach (var link in tb.MarkdownLinks)
             {
                 if (link.FromSyntax || link.Line < fromLine || link.Line > toLine)
                     continue;
