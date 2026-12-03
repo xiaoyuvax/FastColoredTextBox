@@ -77,6 +77,10 @@ namespace FastColoredTextBoxNS
         private Language language;
         private Keys lastModifiers;
         private Point lastMouseCoord;
+        // 鼠标移动热路径缓存（F-1bac0446）：同一坐标/文本版本内复用 PointToPlace 结果
+        private Point lastMousePoint;
+        private Place lastMousePlace;
+        private int lastMousePlaceVersion = -1;
         private DateTime lastNavigatedDateTime;
         private TextSelectionRange leftBracketPosition;
         private TextSelectionRange leftBracketPosition2;
@@ -6071,6 +6075,30 @@ namespace FastColoredTextBoxNS
             return null;
         }
 
+        /// <summary>MarkdownLinkAt 的鼠标热路径版：坐标落在同一字符内且文本没变时复用上次的
+        /// PointToPlace 结果，不重复逐字符换算（F-1bac0446）。</summary>
+        private MarkdownLink? MarkdownLinkAtCached(Point point)
+        {
+            if (!MarkdownLinksEnabled)
+                return null;
+            var links = MarkdownLinks;
+            if (links.Count == 0)
+                return null;
+            if (lastMousePlaceVersion != TextVersion
+                || lastMousePoint.X != point.X || lastMousePoint.Y != point.Y)
+            {
+                lastMousePoint = point;
+                lastMousePlace = PointToPlace(point);
+                lastMousePlaceVersion = TextVersion;
+            }
+            if (lastMousePlace.iLine < 0 || lastMousePlace.iLine >= LinesCount)
+                return null;
+            foreach (var link in links)
+                if (link.Line == lastMousePlace.iLine && lastMousePlace.iChar >= link.Start && lastMousePlace.iChar < link.Start + link.Length)
+                    return link;
+            return null;
+        }
+
         /// <summary>Raised when a click lands on a <see cref="MarkdownLinks"/> region; the host decides where it goes.</summary>
         public event EventHandler<MarkdownLinkEventArgs> MarkdownLinkClicked;
 
@@ -6431,6 +6459,7 @@ namespace FastColoredTextBoxNS
                     place = PointToPlaceSimple(e.Location);
                 else
                     place = PointToPlace(e.Location);
+                lastMousePlaceVersion = -1;   // 拖选改的是选区不是文本：链接命中判定基于原坐标，拖动中强制失效
 
                 if (isLineSelect)
                 {
@@ -6476,7 +6505,7 @@ namespace FastColoredTextBoxNS
             {
                 if (e.Location.X < LeftIndentLine || isLineSelect)
                     base.Cursor = Cursors.Arrow;
-                else if (e.Button == MouseButtons.None && MarkdownLinkAt(e.Location) != null)
+                else if (e.Button == MouseButtons.None && MarkdownLinkAtCached(e.Location) != null)
                     base.Cursor = Cursors.Hand;
                 else
                     base.Cursor = defaultCursor;
