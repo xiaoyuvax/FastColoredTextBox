@@ -772,6 +772,10 @@ namespace FastColoredTextBoxNS.Types
         /// </summary>
         public void SetStyle(Style style)
         {
+            //a null slot is a configured-but-empty style (a schema that does not fill it, or a host
+            //that cleared it): styling by identity needs a real style, so there is nothing to do.
+            //Without this the crash surfaced far away, inside AddStyle, reading style.Hidden.
+            if (style == null) return;
             //set code to chars
             int fromLine = Math.Min(End.iLine, Start.iLine);
             int toLine = Math.Max(End.iLine, Start.iLine);

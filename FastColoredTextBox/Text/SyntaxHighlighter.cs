@@ -120,6 +120,14 @@ namespace FastColoredTextBoxNS.Text
         //GDI objects created by InitStyleSchema for the markdown styles
         private readonly List<Brush> mdBrushes = new(8);
 
+        /// <summary>
+        /// Languages whose style slots have been filled by <see cref="InitStyleSchema"/> during a
+        /// markdown pass. The slots are shared by every nested highlighter of the control, and the
+        /// schemas fill different subsets of them (C# sets ClassNameStyle, JSON does not), so
+        /// "some slot is non-null" says nothing about whether this language is ready.
+        /// </summary>
+        private readonly HashSet<Language> schemaInitialized = new();
+
         protected Regex SQLCommentRegex1,
                       SQLCommentRegex2,
                       SQLCommentRegex3,
@@ -687,6 +695,9 @@ namespace FastColoredTextBoxNS.Text
 
         public void InitStyleSchema(Language lang)
         {
+            //a schema only fills the slots of its own language, so "which languages were initialized"
+            //cannot be read off the slots; the markdown pass tracks it (see MarkdownSyntaxHighlight)
+            schemaInitialized.Add(lang);
             switch (lang)
             {
                 case Language.CSharp:
@@ -1597,10 +1608,12 @@ namespace FastColoredTextBoxNS.Text
             {
                 if (language == Language.Custom || language == Language.Markdown)
                     continue;
-                //the nested highlighters paint with the shared style slots, which only exist once
-                //InitStyleSchema ran for that language; every built-in schema sets StringStyle or
-                //CommentStyle, so this does not touch a host that set its styles up itself
-                if (StringStyle == null && CommentStyle == null)
+                //A schema only fills the slots of its own language (JSON leaves ClassNameStyle null, C#
+                //paints with it), and every nested highlighter shares those slots. Asking "is some slot
+                //set" therefore skipped C# after another language had run, and the highlight died on
+                //the null style. Each language is initialized once per pass, unconditionally: a host
+                //that set a few slots by hand cannot make the fence of another language unsafe.
+                if (schemaInitialized.Add(language))
                     InitStyleSchema(language);
                 HighlightSyntax(language, new TextSelectionRange(tb, 0, startLine, tb[endLine].Count, endLine));
             }

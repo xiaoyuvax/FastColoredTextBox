@@ -156,6 +156,22 @@ namespace FastColoredTextBoxNS.Tests
         }
 
         [Fact]
+        public void FencedBlock_LanguageAfterAnotherFenceStillGetsItsOwnStyles()
+        {
+            StaRunner.Run(() =>
+            {
+                //regression: the style slots are shared by every nested highlighter, and the schemas
+                //fill different subsets of them (JSON leaves ClassNameStyle null). Sniffing "some slot
+                //is set" therefore skipped InitStyleSchema for C# and highlight died on a null style.
+                using var tb = Highlight("```json\n{\"a\": 1}\n```\n\n```csharp\nclass Foo { }\n```");
+                var h = tb.SyntaxHighlighter;
+                Assert.True(HasStyle(tb, 1, 1, h.StringStyle), "the json key must be a string");
+                Assert.True(HasStyle(tb, 5, 0, h.KeywordStyle), "class must be a keyword");
+                Assert.True(HasStyle(tb, 5, 6, h.ClassNameStyle), "Foo must be a class name");
+            });
+        }
+
+        [Fact]
         public void FencedBlock_MarkdownFenceDoesNotRecurse()
         {
             StaRunner.Run(() =>
