@@ -6024,6 +6024,25 @@ namespace FastColoredTextBoxNS
         /// </summary>
         public bool MarkdownLinksEnabled { get; set; }
 
+        private Func<string, string> markdownMentionResolver;
+
+        /// <summary>
+        /// Host hook for <c>@title</c> mentions: maps a candidate title to a session id, or null
+        /// when it names no session. Only the host knows the titles, so without it a mention is
+        /// plain text. The scan is cached per text version; setting it rescans.
+        /// </summary>
+        public Func<string, string> MarkdownMentionResolver
+        {
+            get => markdownMentionResolver;
+            set
+            {
+                if (ReferenceEquals(markdownMentionResolver, value))
+                    return;
+                markdownMentionResolver = value;
+                markdownLinks = null;
+            }
+        }
+
         /// <summary>
         /// Clickable regions of the current text: <c>[label](url)</c>, <c>&lt;url&gt;</c>, bare urls
         /// and local paths. A fenced code block has none, and a hidden marker keeps its index, so
@@ -6036,7 +6055,7 @@ namespace FastColoredTextBoxNS
                 if (markdownLinks == null || markdownLinksVersion != TextVersion)
                 {
                     markdownLinksVersion = TextVersion;
-                    markdownLinks = MarkdownLinkScanner.Collect(Text);
+                    markdownLinks = MarkdownLinkScanner.Collect(Text, markdownMentionResolver);
                 }
                 return markdownLinks;
             }

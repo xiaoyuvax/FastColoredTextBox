@@ -4,7 +4,8 @@ namespace FastColoredTextBoxNS.Text
 {
     /// <summary>
     /// What a clickable markdown region points at: a web address, a local path, a session id
-    /// (A-xxxxxxxx / I-xxxxxxxx), or a findings ledger id (F-/V-/S-/M-xxxxxxxx).
+    /// (A-xxxxxxxx / I-xxxxxxxx), a findings ledger id (F-/V-/S-/M-xxxxxxxx), or — through a host
+    /// supplied resolver — an <c>@title</c> mention of a session.
     /// </summary>
     public enum MarkdownLinkKind
     {
@@ -92,7 +93,7 @@ namespace FastColoredTextBoxNS.Text
         /// Links of the whole document, in reading order. A fenced block is skipped, the fence
         /// line itself carries no link.
         /// </summary>
-        public static List<MarkdownLink> Collect(string text)
+        public static List<MarkdownLink> Collect(string text, Func<string, string> resolveMention = null)
         {
             var links = new List<MarkdownLink>();
             if (string.IsNullOrEmpty(text))
@@ -106,7 +107,7 @@ namespace FastColoredTextBoxNS.Text
                 if (FenceLine.IsMatch(raw))
                     inFence = !inFence;
                 else if (!inFence)
-                    links.AddRange(ScanLine(raw, line));
+                    links.AddRange(ScanLine(raw, line, resolveMention));
                 line++;
             }
             return links;
@@ -116,7 +117,10 @@ namespace FastColoredTextBoxNS.Text
         /// Links of one line of prose. <paramref name="lineIndex"/> is only stamped into the
         /// results; the caller decides whether the line is inside a fence.
         /// </summary>
-        public static List<MarkdownLink> ScanLine(string line, int lineIndex)
+        /// <param name="resolveMention">Turns an <c>@title</c> candidate into a session id, or null
+        /// when the candidate names no session. Without it mentions are not links at all: only the
+        /// host knows the session titles.</param>
+        public static List<MarkdownLink> ScanLine(string line, int lineIndex, Func<string, string> resolveMention = null)
         {
             var links = new List<MarkdownLink>();
             if (string.IsNullOrEmpty(line))
@@ -189,8 +193,49 @@ namespace FastColoredTextBoxNS.Text
                 Add(m.Index, end - m.Index, MarkdownLinkKind.LocalFile, line.Substring(m.Index, end - m.Index), false);
             }
 
+            // Mentions last: they are the loosest shape, so a url, path or markdown label that
+            // contains "@" keeps its own link (Add rejects the overlap).
+            if (resolveMention != null)
+                foreach (var (start, length, target) in ScanMentions(line, resolveMention))
+                    Add(start, length, MarkdownLinkKind.Session, target, false);
+
             links.Sort((a, b) => a.Start.CompareTo(b.Start));
             return links;
+        }
+
+        /// <summary>Longest <c>@title</c> a host accepts as a session. Titles are short; the cap
+        /// keeps one stray "@" from trying every suffix of a long line.</summary>
+        private const int MaxMentionLength = 120;
+
+        /// <summary>
+        /// <c>@title</c> mentions: an "@" not glued to a word (so <c>a@b.com</c> is not one),
+        /// then the longest following text the host resolves to a session. A candidate ending in
+        /// whitespace is skipped: titles never end with one, and the shorter candidate is tried
+        /// anyway.
+        /// </summary>
+        private static List<(int Start, int Length, string Target)> ScanMentions(
+            string line, Func<string, string> resolve)
+        {
+            var found = new List<(int, int, string)>();
+            for (int at = line.IndexOf('@'); at >= 0; at = line.IndexOf('@', at + 1))
+            {
+                // ASCII word chars only: "user@example.com" is an email, but "见@标题" is prose
+                if (at > 0 && (line[at - 1] is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z')
+                                            or (>= '0' and <= '9') or '_'))
+                    continue;
+                int max = Math.Min(MaxMentionLength, line.Length - at - 1);
+                for (int len = max; len >= 1; len--)
+                {
+                    if (char.IsWhiteSpace(line[at + len]))
+                        continue;
+                    string target = resolve(line.Substring(at + 1, len));
+                    if (string.IsNullOrEmpty(target))
+                        continue;
+                    found.Add((at, len + 1, target));
+                    break;
+                }
+            }
+            return found;
         }
 
         private static MarkdownLinkKind KindOf(string target)
