@@ -3,14 +3,15 @@ using System.Text.RegularExpressions;
 namespace FastColoredTextBoxNS.Text
 {
     /// <summary>
-    /// What a clickable markdown region points at: a web address, a local path, or a session id
-    /// (A-xxxxxxxx / I-xxxxxxxx) that the host resolves to a conversation.
+    /// What a clickable markdown region points at: a web address, a local path, a session id
+    /// (A-xxxxxxxx / I-xxxxxxxx), or a findings ledger id (F-/V-/S-/M-xxxxxxxx).
     /// </summary>
     public enum MarkdownLinkKind
     {
         Url,
         LocalFile,
         Session,
+        Finding,
     }
 
     /// <summary>
@@ -73,6 +74,11 @@ namespace FastColoredTextBoxNS.Text
         // AgentIdentity). A trailing alnum makes it a longer word ("A-1a2b3c4de"), not an id.
         private static readonly Regex SessionIdRegex = new(
             @"(?<![A-Za-z0-9_-])[AI]-[0-9a-fA-F]{8}(?![A-Za-z0-9])", RegexOptions.Compiled);
+
+        // Findings ledger ids: F- (finding), V- (regression check), S- (security review), M- (memory).
+        // Same guard as session ids so a word like "F-12345678x" is not an id.
+        private static readonly Regex FindingIdRegex = new(
+            @"(?<![A-Za-z0-9_-])[FVSM]-[0-9a-fA-F]{8}(?![A-Za-z0-9])", RegexOptions.Compiled);
 
         // A path inside quotes or brackets: the fence already gives the boundary, so spaces and CJK
         // are allowed inside; the fence chars themselves are not part of the path.
@@ -148,6 +154,9 @@ namespace FastColoredTextBoxNS.Text
 
             foreach (Match m in SessionIdRegex.Matches(line))
                 Add(m.Index, m.Length, MarkdownLinkKind.Session, m.Value, false);
+
+            foreach (Match m in FindingIdRegex.Matches(line))
+                Add(m.Index, m.Length, MarkdownLinkKind.Finding, m.Value, false);
 
             foreach (Match m in UrlRegex.Matches(line))
             {
