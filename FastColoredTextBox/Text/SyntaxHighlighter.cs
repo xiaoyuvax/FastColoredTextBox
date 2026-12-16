@@ -814,6 +814,7 @@ namespace FastColoredTextBoxNS.Text
                     MdBlockquoteStyle = new MarkdownBlockStyle(null, MdBrush(dim), Math.Max(2, bar * 2 / 3));
                     MdLinkStyle = new TextStyle(MdBrush(accent), null, FontStyle.Underline);
                     MdAutoLinkStyle = MdLinkStyle;
+                    MdSessionLinkStyle = new TextStyle(MdBrush(darkPage ? Color.FromArgb(0xD3, 0xAD, 0xF7) : Color.FromArgb(0x72, 0x2E, 0xD1)), null, FontStyle.Underline | FontStyle.Bold);
                     MdImageStyle = new TextStyle(MdBrush(dim), null, FontStyle.Italic);
                     MdTaskListDoneStyle = new TextStyle(MdBrush(Shade(green, 0.15f, darkPage)), null, FontStyle.Bold);
                     MdHrStyle = new TextStyle(MdBrush(faint), null, FontStyle.Regular);
@@ -868,6 +869,7 @@ namespace FastColoredTextBoxNS.Text
             MdCodeBlockStyle = MdBlockquoteStyle = null;
             MdH1Style = MdH2Style = MdH3Style = MdHeadingStyle = null;
             MdInlineCodeStyle = MdTaskListDoneStyle = null;
+            MdSessionLinkStyle = null;
         }
 
         /// <summary>
@@ -1675,7 +1677,7 @@ namespace FastColoredTextBoxNS.Text
         private void ClearMarkdownStyles(TextSelectionRange range)
             => range.ClearStyle(MdH1Style, MdH2Style, MdH3Style, MdHeadingStyle,
                                 MdBoldStyle, MdItalicStyle, MdUnderscoreItalicStyle, MdStrikethroughStyle,
-                                MdInlineCodeStyle, MdCodeBlockStyle, MdLinkStyle, MdAutoLinkStyle,
+                                MdInlineCodeStyle, MdCodeBlockStyle, MdLinkStyle, MdAutoLinkStyle, MdSessionLinkStyle,
                                 MdImageStyle, MdBlockquoteStyle, MdHrStyle, MdListStyle, MdTaskListDoneStyle,
                                 MdMarkerStyle);
 
@@ -1740,7 +1742,9 @@ namespace FastColoredTextBoxNS.Text
                 var span = new TextSelectionRange(tb, link.Start, link.Line, link.Start + link.Length, link.Line);
                 if (ContainsStyle(span, MdInlineCodeStyle))
                     continue;
-                span.SetStyle(MdLinkStyle);
+                span.SetStyle(link.Kind == MarkdownLinkKind.Session && MdSessionLinkStyle != null
+                    ? MdSessionLinkStyle
+                    : MdLinkStyle);
             }
         }
 
@@ -2625,6 +2629,11 @@ namespace FastColoredTextBoxNS.Text
         /// Markdown autolink style (&lt;https://host&gt;)
         /// </summary>
         public Style MdAutoLinkStyle { get; set; }
+
+        /// <summary>
+        /// Style for bare session ids (A-xxxxxxxx / I-xxxxxxxx); null falls back to <see cref="MdLinkStyle"/>.
+        /// </summary>
+        public Style MdSessionLinkStyle { get; set; }
 
         /// <summary>
         /// Markdown image style

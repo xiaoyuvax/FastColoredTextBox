@@ -3,12 +3,14 @@ using System.Text.RegularExpressions;
 namespace FastColoredTextBoxNS.Text
 {
     /// <summary>
-    /// What a clickable markdown region points at: a web address or a local path.
+    /// What a clickable markdown region points at: a web address, a local path, or a session id
+    /// (A-xxxxxxxx / I-xxxxxxxx) that the host resolves to a conversation.
     /// </summary>
     public enum MarkdownLinkKind
     {
         Url,
         LocalFile,
+        Session,
     }
 
     /// <summary>
@@ -66,6 +68,11 @@ namespace FastColoredTextBoxNS.Text
         private static readonly Regex FilePathRegex = new(
             @"(?<![A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\\\)" + FileTail,
             RegexOptions.Compiled);
+
+        // Session ids look like A-1a2b3c4d / I-1a2b3c4d (role prefix + 8 hex chars, see
+        // AgentIdentity). A trailing alnum makes it a longer word ("A-1a2b3c4de"), not an id.
+        private static readonly Regex SessionIdRegex = new(
+            @"(?<![A-Za-z0-9_-])[AI]-[0-9a-fA-F]{8}(?![A-Za-z0-9])", RegexOptions.Compiled);
 
         // A path inside quotes or brackets: the fence already gives the boundary, so spaces and CJK
         // are allowed inside; the fence chars themselves are not part of the path.
@@ -138,6 +145,9 @@ namespace FastColoredTextBoxNS.Text
                 var url = m.Groups["url"];
                 Add(url.Index, url.Length, KindOf(url.Value), url.Value, true);
             }
+
+            foreach (Match m in SessionIdRegex.Matches(line))
+                Add(m.Index, m.Length, MarkdownLinkKind.Session, m.Value, false);
 
             foreach (Match m in UrlRegex.Matches(line))
             {
