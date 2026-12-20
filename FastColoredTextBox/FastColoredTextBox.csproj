@@ -88,7 +88,7 @@
 		<PackageTags>winform;control;C#;VB;TextBox;Editor;Colored;CJK</PackageTags>
 		<AssemblyVersion>2.19.11</AssemblyVersion>
 		<FileVersion>2.19.11</FileVersion>
-		<Version>2.19.12</Version>
+		<Version>2.19.13</Version>
 		<PackageOutputPath>D:\PUB\Nuget Packages</PackageOutputPath>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 	</PropertyGroup>
