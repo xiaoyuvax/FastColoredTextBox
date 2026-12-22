@@ -306,8 +306,27 @@ namespace FastColoredTextBoxNS.Text
                     break;
                 end = TrimEndSpaces(s, start, sp);
             }
+            // A file name bounds the path: prose glued after it behind a dash
+            // ("J:\x\App.exe — FileVersion 1.0.61.0") is not part of the path, even when the prose
+            // ends in its own ".ext". Only when the rest holds no separator: "C:\a\x.exe C:\b\y.txt"
+            // keeps both halves as before.
+            int segStart = start;
+            for (int i = start; i <= end; i++)
+            {
+                if (i != end && s[i] != ' ')
+                    continue;
+                if (i + 2 < end && IsPathBreak(s[i + 1]) && LooksLikeFileTail(s.AsSpan(segStart, i - segStart))
+                    && s.AsSpan(i, end - i).IndexOfAny('\\', '/') < 0)
+                {
+                    end = i;
+                    break;
+                }
+                segStart = i + 1;
+            }
             return end;
         }
+
+        private static bool IsPathBreak(char c) => c is '—' or '–' or '-' or '|' or '·' or '•';
 
         private static bool LooksLikeFileTail(ReadOnlySpan<char> tail)
         {
